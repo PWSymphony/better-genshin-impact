@@ -373,7 +373,8 @@ public sealed class PuloniaRunOverviewTests : IDisposable
             => Task.FromResult<IReadOnlyList<PuloniaTaskRunView>>(Runs.ToArray());
 
         /// <inheritdoc />
-        public Task<string> EnqueueAsync(PuloniaTaskRequest request, CancellationToken ct = default) => throw Unexpected();
+        public Task<string> EnqueueAsync(PuloniaTaskRequest request, CancellationToken ct = default, long? expectedPlanRevision = null)
+            => throw Unexpected();
 
         /// <inheritdoc />
         public Task<string> EnqueueDispatchedAsync(string planId, long planRevision, string? targetTaskId, CancellationToken ct = default)

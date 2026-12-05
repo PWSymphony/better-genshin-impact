@@ -101,6 +101,8 @@ BetterGI · 更好的原神， 一个基于计算机视觉技术，意图让原�
 
 具体功能效果与使用方式见：[文档](https://www.bettergi.com/doc.html)
 
+通过 Codex、Claude Code 或终端查询任务、创建和预览计划、提交运行以及修改实时功能开关，见 [Agent CLI 使用指南](Docs/api/agent-cli.md)。
+
 ## FAQ
 * 为什么需要管理员权限？
   * 因为游戏是以管理员权限启动的，软件不以管理员权限启动的话没有权限模拟鼠标点击。

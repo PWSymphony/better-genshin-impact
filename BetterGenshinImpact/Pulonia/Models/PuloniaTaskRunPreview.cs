@@ -65,6 +65,9 @@ public sealed class PuloniaTaskRunPreviewItem
 public sealed record PuloniaTaskRunPreview(string PlanName, string AccountId, string AccountName, string? AccountNotice,
     int ServerUtcOffsetMinutes, DateTimeOffset PreparedAt, IReadOnlyList<PuloniaTaskRunPreviewItem> Items)
 {
+    /// <summary>预览所用的入口计划修订号。</summary>
+    public long PlanRevision { get; init; }
+
     /// <summary>预计执行的节点数。</summary>
     public int ExecuteCount => Items.Count(item => item.Outcome == PuloniaTaskPreviewOutcome.Execute);
 

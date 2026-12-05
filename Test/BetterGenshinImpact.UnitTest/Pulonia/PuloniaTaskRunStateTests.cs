@@ -16,6 +16,30 @@ public sealed class PuloniaTaskRunStateTests : IDisposable
     /// <summary>本测试独占的临时目录，不接触程序真实 User/Pulonia。</summary>
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "bgi-" + BetterGenshinImpact.Helpers.ShortId.Create(null, 8));
 
+    /// <summary>CLI 使用的本地提交入口拒绝过期预览，重新预览后可提交最新修订。</summary>
+    [Fact]
+    public async Task Enqueue_WithPreviewRevision_RejectsPlanEditedSincePreview()
+    {
+        using var store = new PuloniaTaskStore(_directory);
+        var plan = await store.SavePlanAsync(CreatePlan());
+        await using var service = CreateService(store);
+        var request = new PuloniaTaskRequest { PlanId = plan.Id, Source = "agent-cli" };
+        var preview = await service.PreviewAsync(request);
+        Assert.Equal(plan.Revision, preview.PlanRevision);
+
+        plan.Name = "改过的计划";
+        await store.SavePlanAsync(plan);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.EnqueueAsync(request, expectedPlanRevision: preview.PlanRevision));
+        Assert.Empty(await service.ListRunsAsync());
+
+        var updated = await service.PreviewAsync(request);
+        var runId = await service.EnqueueAsync(request, expectedPlanRevision: updated.PlanRevision);
+        var finished = await service.WaitForCompletionAsync(runId).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal((PuloniaTaskRunStatus.Succeeded, "改过的计划", "agent-cli"),
+            (finished.Status, finished.PlanName, finished.Source));
+    }
+
     /// <summary>一份损坏的历史文件不影响启动和其他历史的查看；坏文件保留原样并通过恢复提示告知。</summary>
     [Fact]
     public async Task CorruptHistoryFile_IsSkippedWithoutBlockingStartup()

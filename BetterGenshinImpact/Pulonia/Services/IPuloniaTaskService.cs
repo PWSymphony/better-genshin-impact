@@ -27,9 +27,9 @@ public interface IPuloniaTaskService
     event EventHandler<PuloniaTaskRunChangedEventArgs>? RunChanged;
 
     /// <summary>
-    /// 固定已保存计划的运行快照并加入串行队列，返回运行 ID（形如 <c>run_yyyyMMdd-HHmmss-xxxx</c>）。
+    /// 固定已保存计划的运行快照并加入串行队列，返回运行 ID（形如 <c>run_yyyyMMdd-HHmmss-xxxx</c>）。指定修订号时先核对入口计划。
     /// </summary>
-    Task<string> EnqueueAsync(PuloniaTaskRequest request, CancellationToken ct = default);
+    Task<string> EnqueueAsync(PuloniaTaskRequest request, CancellationToken ct = default, long? expectedPlanRevision = null);
 
     /// <summary>
     /// 接受主实例一步下发（<c>pulonia.run.submit</c>）的运行：读取共享计划，修订号与 <paramref name="planRevision"/> 不一致时拒绝；

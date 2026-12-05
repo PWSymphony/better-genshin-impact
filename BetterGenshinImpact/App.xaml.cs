@@ -269,6 +269,8 @@ public partial class App : Application
                 services.AddSingleton<ExternalAccessState>();
                 services.AddSingleton<ExternalAccessTokenService>();
                 services.AddSingleton<IBgiExternalCapabilityService, BgiExternalCapabilityService>();
+                // CLI 通过本机 HTTP 调用，复用 Pulonia 和应用配置服务。
+                services.AddSingleton<BgiAgentService>();
                 services.AddSingleton<ExternalLogWebSocketHandler>();
                 services.AddSingleton<ExternalAccessHost>();
                 services.AddHostedService(sp => sp.GetRequiredService<ExternalAccessHost>());
@@ -428,6 +430,7 @@ public partial class App : Application
                 services.AddSingleton<IPuloniaTaskExecutor, PuloniaKeyMouseTaskExecutor>();
                 services.AddSingleton<IPuloniaTaskExecutor, PuloniaSoloTaskExecutor>();
                 services.AddSingleton<PuloniaTaskResourceCatalog>();
+                services.AddSingleton<PuloniaTaskCreationService>();
                 services.AddSingleton(_ => BetterGenshinImpact.Core.Script.Repositories.ScriptRepositoryStore.Shared);
                 services.AddSingleton<PuloniaRepositoryManagementService>();
                 // 每个实例都是协调器：读写本实例的 User/Pulonia/instances/<实例目录名>/state.json，消费本实例的队列。

@@ -51,6 +51,11 @@ public sealed class ExternalAccessHost : IHostedService
     private readonly IBgiExternalCapabilityService _capabilityService;
 
     /// <summary>
+    /// CLI 使用的应用能力服务。
+    /// </summary>
+    private readonly BgiAgentService _agentService;
+
+    /// <summary>
     /// 实时日志分发器。
     /// </summary>
     private readonly ExternalLogHub _logHub;
@@ -79,6 +84,7 @@ public sealed class ExternalAccessHost : IHostedService
         ExternalAccessState state,
         ExternalAccessTokenService tokenService,
         IBgiExternalCapabilityService capabilityService,
+        BgiAgentService agentService,
         ExternalLogHub logHub,
         ExternalLogWebSocketHandler logWebSocketHandler,
         ILogger<ExternalAccessHost> logger)
@@ -88,6 +94,7 @@ public sealed class ExternalAccessHost : IHostedService
         _state = state;
         _tokenService = tokenService;
         _capabilityService = capabilityService;
+        _agentService = agentService;
         _logHub = logHub;
         _logWebSocketHandler = logWebSocketHandler;
         _logger = logger;
@@ -106,7 +113,8 @@ public sealed class ExternalAccessHost : IHostedService
         }
 
         var config = _configService.Get().ExternalAccessConfig;
-        var httpApiEnabled = config.HttpApiEnabled;
+        var agentApiEnabled = config.AgentApiEnabled;
+        var httpApiEnabled = config.HttpApiEnabled || agentApiEnabled;
         var webSocketEnabled = config.WebSocketEnabled;
         var mcpEnabled = config.McpEnabled;
         var port = config.Port;
@@ -135,7 +143,7 @@ public sealed class ExternalAccessHost : IHostedService
                 _tokenService.EnsureToken();
             }
 
-            _webApplication = BuildApplication(port, httpApiEnabled, webSocketEnabled, mcpEnabled);
+            _webApplication = BuildApplication(port, httpApiEnabled, webSocketEnabled, mcpEnabled, agentApiEnabled);
             await _webApplication.StartAsync(cancellationToken).ConfigureAwait(false);
             _state.Update(ExternalAccessServiceStatus.Running, "配置开关和端口将在下次重启时重新加载", address);
             _logger.LogInformation(
@@ -196,12 +204,14 @@ public sealed class ExternalAccessHost : IHostedService
     /// <param name="httpApiEnabled">是否映射 HTTP API。</param>
     /// <param name="webSocketEnabled">是否映射 WebSocket 日志。</param>
     /// <param name="mcpEnabled">是否映射 MCP。</param>
+    /// <param name="agentApiEnabled">是否映射 CLI 的计划、设置和运行端点。</param>
     /// <returns>尚未启动的 WebApplication。</returns>
     private WebApplication BuildApplication(
         int port,
         bool httpApiEnabled,
         bool webSocketEnabled,
-        bool mcpEnabled)
+        bool mcpEnabled,
+        bool agentApiEnabled)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -236,6 +246,10 @@ public sealed class ExternalAccessHost : IHostedService
 
         var app = builder.Build();
         ConfigurePipeline(app, httpApiEnabled, webSocketEnabled, mcpEnabled);
+        if (agentApiEnabled)
+        {
+            BgiAgentEndpoints.Map(app.MapGroup("/api/v1/agent"), _agentService);
+        }
         return app;
     }
 

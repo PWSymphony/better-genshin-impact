@@ -165,7 +165,10 @@ public sealed partial class PuloniaTaskService
                 RepeatedTaskName = outcome == PuloniaTaskPreviewOutcome.RepeatedInRun ? executed[route] : null
             });
         }
-        return new PuloniaTaskRunPreview(prepared.Plan.Name, account.Id, account.Name, notice, offset, now, items);
+        return new PuloniaTaskRunPreview(prepared.Plan.Name, account.Id, account.Name, notice, offset, now, items)
+        {
+            PlanRevision = prepared.Plan.Revision
+        };
     }
 
     /// <summary>

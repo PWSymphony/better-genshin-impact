@@ -169,8 +169,8 @@ public sealed partial class PuloniaTaskService : IPuloniaTaskService, IAsyncDisp
     }
 
     /// <inheritdoc />
-    public Task<string> EnqueueAsync(PuloniaTaskRequest request, CancellationToken ct = default)
-        => EnqueueCoreAsync(request, null, ct);
+    public Task<string> EnqueueAsync(PuloniaTaskRequest request, CancellationToken ct = default, long? expectedPlanRevision = null)
+        => EnqueueCoreAsync(request, null, ct, expectedPlanRevision);
 
     /// <inheritdoc />
     public Task<string> EnqueueDispatchedAsync(string planId, long planRevision, string? targetTaskId,
@@ -187,7 +187,7 @@ public sealed partial class PuloniaTaskService : IPuloniaTaskService, IAsyncDisp
     /// <param name="request">调用方请求</param>
     /// <param name="updateTrigger">与请求同一次写入的触发游标修改；人工提交为空</param>
     /// <param name="ct">取消令牌</param>
-    /// <param name="expectedPlanRevision">主实例下发时要求的计划修订号；为空时不核对</param>
+    /// <param name="expectedPlanRevision">调用方要求的入口计划修订号，为空时跳过核对。</param>
     private async Task<string> EnqueueCoreAsync(PuloniaTaskRequest request,
         Action<PuloniaTaskState, string>? updateTrigger, CancellationToken ct, long? expectedPlanRevision = null)
     {
@@ -234,15 +234,15 @@ public sealed partial class PuloniaTaskService : IPuloniaTaskService, IAsyncDisp
     /// </summary>
     /// <param name="fixedRequest">已校验并固定服务器时区的请求。</param>
     /// <param name="ct">取消令牌。</param>
-    /// <param name="expectedPlanRevision">主实例下发时要求的计划修订号；为空时不核对。</param>
+    /// <param name="expectedPlanRevision">调用方要求的入口计划修订号，为空时跳过核对。</param>
     /// <returns>计划、请求与快照。</returns>
-    /// <exception cref="InvalidOperationException">计划修订号与下发时不一致。</exception>
+    /// <exception cref="InvalidOperationException">保存的入口计划修订号与调用方要求的修订号不一致。</exception>
     private async Task<(PuloniaTaskPlan Plan, PuloniaTaskRequest Request, PuloniaTaskSnapshot Snapshot)> PrepareRunAsync(
         PuloniaTaskRequest fixedRequest, CancellationToken ct, long? expectedPlanRevision = null)
     {
         var plan = await _store.LoadPlanAsync(fixedRequest.PlanId, ct).ConfigureAwait(false)
                    ?? throw new PuloniaTaskValidationException(fixedRequest.PlanId, "要运行的计划不存在。");
-        // 主实例下发：共享计划在主实例保存后又被修改时拒绝，避免按用户没有看到的内容运行
+        // 主实例下发和 CLI 提交均可核对入口计划修订，与快照使用同一份计划。
         if (expectedPlanRevision is { } revision && plan.Revision != revision)
             throw new InvalidOperationException("计划已变更，请重新运行。");
 

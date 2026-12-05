@@ -1,0 +1,102 @@
+name: BetterGI Agent CLI Preview
+
+on:
+  push:
+    tags:
+      - 'v*-agent-cli.*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/checkout@v4
+        with:
+          repository: huiyadanli/bettergi-map
+          path: web-map
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: zaodonganqi/bettergi-script-web
+          path: web-scripts
+          persist-credentials: false
+      - name: 构建地图编辑器
+        working-directory: web-map
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm install
+          npm run build:single
+      - name: 构建脚本仓库页面
+        working-directory: web-scripts
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm install
+          npm run build:single
+      - name: 发布 Windows 主程序与 CLI
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+-agent-cli\.[1-9][0-9]*$') {
+            throw "无效的 Agent CLI 预发行标签 $env:GITHUB_REF_NAME"
+          }
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          dotnet publish BetterGenshinImpact/BetterGenshinImpact.csproj -c Release -p:PublishProfile=FolderProfile "-p:Version=$version" -o package/BetterGI -warnaserror:NETSDK1236
+          dotnet publish BetterGenshinImpact.Cli/BetterGenshinImpact.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true "-p:Version=$version" -o package/BetterGI
+
+          New-Item -ItemType Directory -Force package/BetterGI/Assets/Map/Editor, package/BetterGI/Assets/Web/ScriptRepo | Out-Null
+          Copy-Item -Recurse web-map/dist/* package/BetterGI/Assets/Map/Editor
+          Copy-Item -Recurse web-scripts/dist/* package/BetterGI/Assets/Web/ScriptRepo
+          Get-ChildItem package/BetterGI -Recurse -File -Include '*.lib','*ffmpeg*.dll','*.pdb' | Remove-Item
+          Copy-Item Docs/api/agent-cli.md package/BetterGI/Agent-CLI.md
+          Copy-Item LICENSE package/BetterGI/LICENSE
+
+          if (-not (Test-Path package/BetterGI/BetterGI.exe -PathType Leaf)) { throw '主程序未生成' }
+          & ./package/BetterGI/bettergi-cli.exe --help
+      - name: 打包并验证 ZIP
+        working-directory: package
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $zip = "BetterGI-${env:GITHUB_REF_NAME}-windows-x64.zip"
+          7z a -tzip -mx=5 $zip BetterGI
+          7z t $zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bettergi-windows-x64
+          path: package/BetterGI-*-windows-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bettergi-windows-x64
+      - name: 发布 GitHub 预发行版
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > release-notes.md <<'EOF'
+          BetterGI Agent CLI 的 Windows x64 预发行版，包含 BetterGI 主程序、CLI 和 .NET 运行时。
+
+          用 Windows 资源管理器解压 ZIP，然后运行 `BetterGI\BetterGI.exe`。在「软件设置 → 本机外部访问服务」中启用 Agent CLI，重启 BetterGI 并复制访问令牌。按随包的 `Agent-CLI.md` 为 Codex、Claude Code 或 PowerShell 配置 `BETTERGI_TOKEN`。
+
+          CLI 支持发现任务、创建和预览计划、提交与取消运行，以及修改自动拾取、自动剧情、快速传送。
+          EOF
+          gh release create "$GITHUB_REF_NAME" "BetterGI-$GITHUB_REF_NAME-windows-x64.zip" \
+            --verify-tag --prerelease --latest=false --title "BetterGI Agent CLI $GITHUB_REF_NAME" \
+            --notes-file release-notes.md

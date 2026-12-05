@@ -2,9 +2,9 @@
 
 ## 目标与边界
 
-外部访问服务为本机程序和 BetterGI 内部 WebView2 页面提供统一的 HTTP、WebSocket 与 MCP 入口。首个版本只公开健康状态、版本信息和实时日志，不提供任务启动、停止等业务控制能力。
+外部访问服务为本机程序和 BetterGI 内部 WebView2 页面提供 HTTP、WebSocket 与 MCP 入口。启用 Agent CLI 后，额外提供计划、运行和部分功能设置的 HTTP 接口。
 
-服务只属于 Primary 实例，只监听 loopback 地址。HTTP、WebSocket 和 MCP 共用一个端口，默认端口为 `30648`。三项功能默认关闭；全部关闭或当前进程不是 Primary 实例时，不创建监听器。端口被占用或宿主启动失败只会更新设置页状态并写入日志，不影响 WPF 主程序继续运行。
+服务只属于 Primary 实例，只监听 loopback 地址。各协议共用一个端口，默认端口为 `30648`。功能开关默认关闭；全部关闭或当前进程不是 Primary 实例时，不创建监听器。端口被占用或宿主启动失败只会更新设置页状态并写入日志，不影响 WPF 主程序继续运行。
 
 ## 分层
 
@@ -22,6 +22,7 @@
 | 配置项 | 默认值 | 生效时机 |
 |---|---:|---|
 | `HttpApiEnabled` | `false` | 重启 BetterGI 后 |
+| `AgentApiEnabled` | `false` | 重启 BetterGI 后，同时启用基础 HTTP 诊断 |
 | `WebSocketEnabled` | `false` | 重启 BetterGI 后 |
 | `McpEnabled` | `false` | 重启 BetterGI 后 |
 | `Port` | `30648` | 重启 BetterGI 后 |
@@ -31,7 +32,7 @@ HTTP 或 MCP 启用且令牌为空时，服务会生成 256-bit 随机值，转�
 
 ## HTTP API
 
-HTTP JSON 使用 `System.Text.Json` 和 camelCase 属性名。未启用 HTTP 时不映射下列路由，因此返回 `404`。
+HTTP JSON 使用 `System.Text.Json` 和 camelCase 属性名。健康和版本路由在启用 HTTP API 或 Agent CLI 时映射。
 
 | 方法与路径 | 能力 | 返回模型 |
 |---|---|---|
@@ -46,6 +47,8 @@ Host: 127.0.0.1:30648
 Authorization: Bearer <token>
 ```
 
+Agent CLI 启用时在 `/api/v1/agent` 下提供任务能力、计划列表和创建、运行预览和提交、运行状态和取消、功能开关。`BgiAgentService` 复用 Pulonia 任务创建、计划存储、运行队列与现有配置属性。CLI 端点需要 Bearer 鉴权，仅供本机客户端直接调用。命令和用法见 [Agent CLI 使用指南](../api/agent-cli.md)。
+
 ## MCP
 
 MCP 使用 `ModelContextProtocol.AspNetCore` 的无状态 Streamable HTTP 传输，挂载在 `/mcp`，不提供旧式 SSE 端点。未启用 MCP 时不映射该路由。
@@ -59,7 +62,7 @@ MCP 使用 `ModelContextProtocol.AspNetCore` 的无状态 Streamable HTTP 传输
 
 - HTTP API 与 MCP 要求 `Authorization: Bearer <token>`，缺失或错误时返回 `401`。
 - 令牌通过固定时间比较校验，服务日志不得记录令牌。
-- CORS 允许任意 Origin、Header 和 Method，不允许 Cookie 或 credentials；预检 `OPTIONS` 不要求鉴权。
+- 基础 HTTP 诊断与 MCP 的 CORS 允许任意 Origin、Header 和 Method，不允许 Cookie 或 credentials；预检 `OPTIONS` 不要求鉴权。
 - WebSocket 日志按产品约定不鉴权并允许任意 Origin。设置页会明确提示日志可能泄露路径、脚本名、异常堆栈等信息。
 - Kestrel 只监听 loopback；额外的 Host 校验只接受 `localhost` 或 loopback IP，降低 DNS rebinding 风险。
 

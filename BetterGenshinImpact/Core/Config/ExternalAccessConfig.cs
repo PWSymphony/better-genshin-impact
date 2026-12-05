@@ -17,6 +17,12 @@ public partial class ExternalAccessConfig : ObservableValidator
     private bool _httpApiEnabled;
 
     /// <summary>
+    /// 是否允许 CLI 管理任务计划和设置，并提交运行。
+    /// </summary>
+    [ObservableProperty]
+    private bool _agentApiEnabled;
+
+    /// <summary>
     /// 是否启用 WebSocket 实时日志。
     /// </summary>
     [ObservableProperty]
